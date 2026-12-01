@@ -1,1 +1,60 @@
-# projet_dev2_2026
+# Grands jeux des Hérons
+
+Outil de gestion des grands jeux scouts des Hérons (éclaireurs de Wavre), utilisé au QG sans connexion Internet. Il calcule la rotation des équipes entre les postes sans collision, affiche le planning par équipe et par poste, suit le jeu en direct, enregistre les scores et calcule le classement.
+
+Projet de groupe du cours de Développement informatique II (EPHEC). La documentation complète (cahier des charges, modélisation, spécifications, validation, comptes-rendus) se trouve dans le [wiki du dépôt](https://github.com/emilien-hsk/projet_dev2_2026/wiki).
+
+## Prérequis
+
+- Python 3 (testé avec Python 3.12).
+- Aucune bibliothèque à installer : le programme n'utilise que la bibliothèque standard (`datetime`, `enum`, `tkinter`, `unittest`).
+- Aucune connexion Internet.
+
+## Installation
+
+```
+git clone https://github.com/emilien-hsk/projet_dev2_2026.git
+cd projet_dev2_2026
+```
+
+## Lancement
+
+Interface en terminal :
+
+```
+python tui.py
+```
+
+Interface graphique :
+
+```
+python gui.py
+```
+
+Dans les deux interfaces, « Charger l'exemple » prépare le jeu « La malédiction du capitaine Barbe-Grise » (7 équipes, 6 postes, de 14h00 à 17h30). C'est le moyen le plus rapide de voir l'outil fonctionner.
+
+## Tests
+
+Depuis le dossier du projet :
+
+```
+python -m unittest -v
+```
+
+| Fichier | Ce qui est testé |
+|---|---|
+| `test_preparation.py` | `GrandJeu.verifier_nom` et `tui.demander_heure` (préparation du jeu, F-01) |
+| `test_suivi.py` | `Passage.etat`, `GrandJeu.passage_actuel` et `GrandJeu.passage_suivant` (suivi en direct, F-03) |
+| `test_classement.py` | `Classement.lignes` (classement, F-05) |
+
+## Organisation du code
+
+| Fichier | Rôle |
+|---|---|
+| `domaine.py` | Les données et les règles du jeu. Ni `print` ni `input` : les erreurs sont signalées par une `ErreurJeu`. |
+| `tui.py` | L'interface en terminal (menu, saisies, affichages). |
+| `gui.py` | L'interface graphique (Tkinter). |
+
+## Équipe
+
+HENSKENS Emilien, NANWOUNG KEUZOH Jason, TALA TAWEMBE William, VANROY Théo.
