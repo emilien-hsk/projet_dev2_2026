@@ -1,0 +1,293 @@
+# Interface graphique (Tkinter) des grands jeux.
+# Lancement : python gui.py
+# Les règles sont dans domaine.py : ici on ne fait qu'afficher et appeler le jeu.
+
+import tkinter as tk
+from datetime import datetime
+
+from domaine import GrandJeu, ErreurJeu
+from tui import (FIN_PAR_DEFAUT, heure_actuelle, jeu_exemple, lignes_par_equipe,
+                 lignes_par_poste, lignes_classement, lignes_suivi)
+
+jeu = None  # le grand jeu en cours (None tant qu'il n'est pas créé)
+
+
+def lire_heure(texte, defaut):
+    # "14:00", "14h00" ou "14h" -> datetime ; vide -> defaut
+    texte = texte.strip().lower()
+    if texte == "":
+        return defaut
+    texte = texte.replace("h", ":")
+    if texte.endswith(":"):
+        texte = texte + "00"
+    try:
+        return datetime.strptime(texte, "%H:%M")
+    except ValueError:
+        raise ErreurJeu(f"je ne comprends pas l'heure « {texte} » (écris 14:00 ou 14h00).")
+
+
+def afficher(lignes):
+    zone_texte.delete("1.0", tk.END)
+    zone_texte.insert(tk.END, "\n".join(lignes))
+
+
+def message(texte, erreur=False):
+    if erreur:
+        label_message.config(text="Oups, " + str(texte), fg="red")
+    else:
+        label_message.config(text=texte, fg="green")
+
+
+def rotation_prete():
+    if jeu is None or not jeu.a_une_rotation():
+        message("il faut d'abord créer le jeu et calculer la rotation.", True)
+        return False
+    return True
+
+
+# ---------- Callbacks (appelées par Tkinter quand on clique) ----------
+
+# Clic sur "Créer le jeu"
+def creer_jeu():
+    global jeu
+    try:
+        debut = lire_heure(entree_debut.get(), None)
+        if debut is None:
+            raise ErreurJeu("il faut une heure de début.")
+        fin = lire_heure(entree_fin.get(), FIN_PAR_DEFAUT)
+        jeu = GrandJeu(entree_nom.get(), debut, fin)
+        message(f"Jeu « {jeu.nom} » créé. Ajoute les équipes et les postes.")
+        afficher([])
+    except ErreurJeu as erreur:
+        message(erreur, True)
+
+
+# Clic sur "Charger l'exemple"
+def charger_exemple():
+    global jeu
+    jeu = jeu_exemple()
+    message("Exemple chargé (7 équipes, 6 postes). Clique sur « Calculer la rotation ».")
+    afficher(["Équipes : " + ", ".join(e.nom for e in jeu.equipes),
+              "Postes : " + ", ".join(p.nom for p in jeu.postes)])
+
+
+# Clic sur "Ajouter l'équipe"
+def ajouter_equipe():
+    if jeu is None:
+        message("crée d'abord le jeu.", True)
+        return
+    try:
+        jeu.ajouter_equipe(entree_equipe.get())
+        entree_equipe.delete(0, tk.END)
+        message("Équipe ajoutée.")
+        afficher(["Équipes : " + ", ".join(e.nom for e in jeu.equipes)])
+    except ErreurJeu as erreur:
+        message(erreur, True)
+
+
+# Clic sur "Ajouter le poste"
+def ajouter_poste():
+    if jeu is None:
+        message("crée d'abord le jeu.", True)
+        return
+    try:
+        jeu.ajouter_poste(entree_poste.get())
+        entree_poste.delete(0, tk.END)
+        message("Poste ajouté.")
+        afficher(["Postes : " + ", ".join(p.nom for p in jeu.postes)])
+    except ErreurJeu as erreur:
+        message(erreur, True)
+
+
+# Clic sur "Calculer la rotation"
+def calculer_rotation():
+    if jeu is None:
+        message("crée d'abord le jeu.", True)
+        return
+    try:
+        jeu.calculer_rotation()
+        message(f"Rotation prête : {len(jeu.equipes)} équipes, {len(jeu.creneaux)} créneaux.")
+        afficher(lignes_par_equipe(jeu))
+    except ErreurJeu as erreur:
+        message(erreur, True)
+
+
+# Clic sur "Planning équipes"
+def voir_planning_equipes():
+    if rotation_prete():
+        afficher(lignes_par_equipe(jeu))
+
+
+# Clic sur "Planning postes"
+def voir_planning_postes():
+    if rotation_prete():
+        afficher(lignes_par_poste(jeu))
+
+
+# Clic sur "Classement"
+def voir_classement():
+    if rotation_prete():
+        afficher(lignes_classement(jeu))
+
+
+# Clic sur "Suivi"
+def voir_suivi():
+    if not rotation_prete():
+        return
+    try:
+        maintenant = lire_heure(entree_heure.get(), heure_actuelle())
+        afficher(lignes_suivi(jeu, maintenant))
+    except ErreurJeu as erreur:
+        message(erreur, True)
+
+
+numero_creneau = 0  # le créneau affiché dans la partie 3 (juste pour l'affichage)
+
+
+def afficher_creneau():
+    # Une ligne par équipe du créneau : "équipe au poste" + une case pour le score
+    for widget in cadre_lignes.winfo_children():
+        widget.destroy()  # on efface les lignes du créneau d'avant
+    creneau = jeu.creneaux[numero_creneau]
+    label_creneau.config(text=f"Créneau {numero_creneau + 1}/{len(jeu.creneaux)} : {creneau}")
+    ligne = 0
+    for equipe in jeu.equipes:
+        passage = jeu.passage_de(equipe, creneau)
+        if passage.poste.attente:
+            continue  # pas de score au poste d'attente
+        tk.Label(cadre_lignes, text=f"{equipe.nom} au poste {passage.poste.nom}",
+                 width=30, anchor="w").grid(row=ligne, column=0)
+        entree = tk.Entry(cadre_lignes, width=4)
+        entree.grid(row=ligne, column=1)
+        if passage.score is not None:
+            entree.insert(0, str(passage.score))
+        # on donne le passage et la case à la callback (comme les coordonnées dans la grille du TP)
+        bouton = tk.Button(cadre_lignes, text="OK",
+                           command=lambda p=passage, e=entree: valider_score(p, e))
+        bouton.grid(row=ligne, column=2)
+        # Entrée dans la case = clic sur OK
+        entree.bind("<Return>", lambda event, p=passage, e=entree: valider_score(p, e))
+        ligne = ligne + 1
+
+
+# Clic sur "Encoder les scores" : on se place sur le créneau de l'heure choisie
+def ouvrir_scores():
+    global numero_creneau
+    if not rotation_prete():
+        return
+    try:
+        maintenant = lire_heure(entree_heure.get(), heure_actuelle())
+    except ErreurJeu as erreur:
+        message(erreur, True)
+        return
+    creneau = jeu.creneau_a(maintenant)
+    if creneau is None:
+        numero_creneau = 0
+    else:
+        numero_creneau = jeu.creneaux.index(creneau)
+    afficher_creneau()
+
+
+# Clic sur "◀"
+def creneau_precedent():
+    global numero_creneau
+    if rotation_prete() and numero_creneau > 0:
+        numero_creneau = numero_creneau - 1
+        afficher_creneau()
+
+
+# Clic sur "▶"
+def creneau_suivant():
+    global numero_creneau
+    if rotation_prete() and numero_creneau < len(jeu.creneaux) - 1:
+        numero_creneau = numero_creneau + 1
+        afficher_creneau()
+
+
+# Clic sur "OK" à côté d'une équipe (ou Entrée dans sa case)
+def valider_score(passage, entree):
+    try:
+        maintenant = lire_heure(entree_heure.get(), heure_actuelle())
+        try:
+            valeur = int(entree.get().strip())
+        except ValueError:
+            raise ErreurJeu("le score doit être un nombre entier de 0 à 10.")
+        if passage.score is None:
+            jeu.encoder_score(passage.equipe, passage.creneau, valeur, maintenant)
+            message(f"Score de {passage.equipe.nom} enregistré.")
+        elif passage.score != valeur:
+            jeu.corriger_score(passage.equipe, passage.creneau, valeur)
+            message(f"Score de {passage.equipe.nom} corrigé.")
+    except ErreurJeu as erreur:
+        message(erreur, True)
+
+
+# ---------- La fenêtre ----------
+
+fenetre = tk.Tk()
+fenetre.title("Grands jeux des Hérons")
+
+# 1) Préparer le jeu
+cadre_jeu = tk.LabelFrame(fenetre, text="1. Préparer le jeu")
+cadre_jeu.pack(fill="x", padx=10, pady=5)
+
+tk.Label(cadre_jeu, text="Nom :").grid(row=0, column=0)
+entree_nom = tk.Entry(cadre_jeu)
+entree_nom.grid(row=0, column=1)
+tk.Label(cadre_jeu, text="Début :").grid(row=0, column=2)
+entree_debut = tk.Entry(cadre_jeu, width=7)
+entree_debut.grid(row=0, column=3)
+tk.Label(cadre_jeu, text="Fin (vide = 17h30) :").grid(row=0, column=4)
+entree_fin = tk.Entry(cadre_jeu, width=7)
+entree_fin.grid(row=0, column=5)
+tk.Button(cadre_jeu, text="Créer le jeu", command=creer_jeu).grid(row=0, column=6)
+tk.Button(cadre_jeu, text="Charger l'exemple", command=charger_exemple).grid(row=0, column=7)
+
+tk.Label(cadre_jeu, text="Équipe :").grid(row=1, column=0)
+entree_equipe = tk.Entry(cadre_jeu)
+entree_equipe.grid(row=1, column=1)
+tk.Button(cadre_jeu, text="Ajouter l'équipe", command=ajouter_equipe).grid(row=1, column=2, columnspan=2)
+
+tk.Label(cadre_jeu, text="Poste :").grid(row=2, column=0)
+entree_poste = tk.Entry(cadre_jeu)
+entree_poste.grid(row=2, column=1)
+tk.Button(cadre_jeu, text="Ajouter le poste", command=ajouter_poste).grid(row=2, column=2, columnspan=2)
+
+tk.Button(cadre_jeu, text="Calculer la rotation", command=calculer_rotation).grid(row=1, column=6, rowspan=2, columnspan=2)
+
+# 2) Voir
+cadre_voir = tk.LabelFrame(fenetre, text="2. Voir")
+cadre_voir.pack(fill="x", padx=10, pady=5)
+
+tk.Button(cadre_voir, text="Planning équipes", command=voir_planning_equipes).pack(side="left")
+tk.Button(cadre_voir, text="Planning postes", command=voir_planning_postes).pack(side="left")
+tk.Button(cadre_voir, text="Classement", command=voir_classement).pack(side="left")
+tk.Button(cadre_voir, text="Suivi", command=voir_suivi).pack(side="left")
+tk.Label(cadre_voir, text="   Heure (vide = maintenant) :").pack(side="left")
+entree_heure = tk.Entry(cadre_voir, width=7)
+entree_heure.pack(side="left")
+
+# 3) Scores
+cadre_score = tk.LabelFrame(fenetre, text="3. Encoder ou corriger un score")
+cadre_score.pack(fill="x", padx=10, pady=5)
+
+cadre_navigation = tk.Frame(cadre_score)
+cadre_navigation.pack(fill="x")
+tk.Button(cadre_navigation, text="Encoder les scores", command=ouvrir_scores).pack(side="left")
+tk.Button(cadre_navigation, text="◀", command=creneau_precedent).pack(side="left", padx=(20, 0))
+label_creneau = tk.Label(cadre_navigation, text="(clique sur « Encoder les scores »)", width=30)
+label_creneau.pack(side="left")
+tk.Button(cadre_navigation, text="▶", command=creneau_suivant).pack(side="left")
+tk.Label(cadre_navigation, text="   Score de 0 à 10, puis OK ou Entrée").pack(side="left")
+
+cadre_lignes = tk.Frame(cadre_score)  # les lignes des équipes viennent ici
+cadre_lignes.pack(fill="x", pady=5)
+
+# Message (vert = ok, rouge = erreur) et zone d'affichage
+label_message = tk.Label(fenetre, text="Crée un jeu ou charge l'exemple pour commencer.")
+label_message.pack(pady=5)
+
+zone_texte = tk.Text(fenetre, width=90, height=15, font=("Courier", 10))
+zone_texte.pack(padx=10, pady=5)
+
+fenetre.mainloop()
