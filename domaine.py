@@ -2,6 +2,7 @@
 # Pas de print ni d'input ici : en cas de problème, on lève une ErreurJeu
 # et c'est l'interface (tui.py) qui affiche le message.
 
+
 from datetime import timedelta
 from enum import Enum
 
@@ -48,9 +49,6 @@ class Creneau:
 
 class Passage:
     # Une équipe qui se trouve à un poste pendant un créneau
-    SCORE_MIN = 0
-    SCORE_MAX = 10
-
     def __init__(self, equipe, poste, creneau):
         self.equipe = equipe
         self.poste = poste
@@ -73,45 +71,6 @@ class Passage:
         if self.creneau.a_commence(maintenant):
             return EtatPassage.JOUE
         return EtatPassage.A_VENIR
-
-    def peut_recevoir_score(self, maintenant):
-        # pas de score au poste d'attente, ni avant le début du créneau
-        return not self.poste.attente and self.creneau.a_commence(maintenant)
-
-    def _verifier_valeur(self, valeur):
-        # score = entier entre 0 et 10 (RM-02), True/False refusés
-        if (isinstance(valeur, bool) or not isinstance(valeur, int)
-                or not Passage.SCORE_MIN <= valeur <= Passage.SCORE_MAX):
-            raise ErreurJeu(f"le score doit être un nombre entier de {Passage.SCORE_MIN} "
-                            f"à {Passage.SCORE_MAX}.")
-
-    def encoder_score(self, valeur):
-        """EF-04.1 à EF-04.4
-
-        PRE : pas au poste d'attente, créneau commencé (vérifié par GrandJeu).
-        POST : self.score = valeur si valeur est valide et qu'il n'y avait
-               pas encore de score, sinon rien ne change.
-        RAISES : ErreurJeu si valeur n'est pas un entier de 0 à 10,
-                 ErreurJeu s'il y a déjà un score.
-        """
-        self._verifier_valeur(valeur)
-        if self.score is not None:
-            raise ErreurJeu(f"cette épreuve a déjà un score ({self.score}). Corrige-le si besoin.")
-        self.score = valeur
-
-    def corriger_score(self, valeur):
-        """EF-04.5, RM-10
-
-        PRE : /
-        POST : self.score = valeur si valeur est valide et qu'il y avait déjà
-               un score (l'ancien ne compte plus nulle part), sinon rien ne change.
-        RAISES : ErreurJeu si valeur n'est pas un entier de 0 à 10,
-                 ErreurJeu s'il n'y a pas encore de score.
-        """
-        self._verifier_valeur(valeur)
-        if self.score is None:
-            raise ErreurJeu("cette épreuve n'a pas encore de score à corriger.")
-        self.score = valeur
 
 
 class LigneClassement:
@@ -204,28 +163,6 @@ class GrandJeu:
         return nom
 
     def calculer_rotation(self):
-        """Calcule la rotation des équipes entre les postes (F-02).
-
-        PRE : les noms des équipes et des postes sont uniques et
-              self.debut < self.fin (garanti par ajouter_equipe,
-              ajouter_poste et le constructeur).
-        POST : avec E équipes et P postes, si 1 <= E <= P + 1 et si au moins
-               un créneau de 20 minutes tient entre self.debut et self.fin :
-               - self.positions = les P postes, suivis d'un poste
-                 « Attente (QG) » si E = P + 1 ; self.postes est inchangé ;
-               - self.creneaux = k créneaux consécutifs à partir de self.debut,
-                 où k = le plus petit entre le nombre de positions et le
-                 nombre de créneaux de 20 minutes qui finissent au plus tard
-                 à self.fin ;
-               - self.passages = k × E passages : au créneau t, l'équipe i est
-                 à la position (i + t) modulo le nombre de positions. Deux
-                 équipes ne sont donc jamais au même endroit sur un créneau,
-                 et une équipe ne passe jamais deux fois au même endroit.
-               Les résultats d'un calcul précédent sont remplacés.
-               En cas d'erreur, positions, creneaux et passages sont inchangés.
-        RAISES : ErreurJeu si E = 0 ou P = 0 ; ErreurJeu si E > P + 1 ;
-                 ErreurJeu si aucun créneau de 20 minutes ne tient.
-        """
         # Rotation en décalage : au créneau t, l'équipe i va à la position
         # (i + t) % nombre de positions. Deux équipes ne sont donc jamais
         # au même poste en même temps, et personne ne refait un poste.
@@ -267,17 +204,6 @@ class GrandJeu:
         return [p for p in self.passages if p.equipe is equipe]
 
     def equipe_au_poste(self, poste, creneau):
-        """Indique quelle équipe occupe un poste pendant un créneau (EF-02.3).
-
-        PRE : poste est un objet de self.positions et creneau un objet de
-              self.creneaux (comparés par identité, pas par nom).
-        POST : renvoie l'équipe du passage qui a ce poste et ce créneau,
-               ou None si le poste est libre pendant ce créneau (moins
-               d'équipes que de postes) ou si la rotation n'est pas calculée.
-               Il y a au plus un tel passage (aucune collision, F-02).
-               Le jeu n'est pas modifié.
-        RAISES : rien.
-        """
         for p in self.passages:
             if p.poste is poste and p.creneau is creneau:
                 return p.equipe
@@ -323,34 +249,6 @@ class GrandJeu:
             if not p.creneau.a_commence(maintenant):
                 return p
         return None
-
-    def passage_de(self, equipe, creneau):
-        for p in self.passages:
-            if p.equipe is equipe and p.creneau is creneau:
-                return p
-        raise ErreurJeu(f"« {equipe.nom} » n'a pas d'épreuve pendant le créneau {creneau}.")
-
-    def passages_a_noter(self, maintenant):
-        """ENF-05
-
-        PRE : maintenant est un datetime du même jour que les heures du jeu.
-        POST : renvoie la liste des passages sans score, hors poste d'attente,
-               dont le créneau a commencé (liste vide si pas de rotation).
-        RAISES : /
-        """
-        return [p for p in self.passages
-                if p.score is None and p.peut_recevoir_score(maintenant)]
-
-    def encoder_score(self, equipe, creneau, valeur, maintenant):
-        passage = self.passage_de(equipe, creneau)
-        if not passage.peut_recevoir_score(maintenant):
-            if passage.poste.attente:
-                raise ErreurJeu("le poste d'attente ne rapporte pas de points.")
-            raise ErreurJeu(f"cette épreuve n'a pas encore commencé (début à {creneau.debut:%Hh%M}).")
-        passage.encoder_score(valeur)
-
-    def corriger_score(self, equipe, creneau, valeur):
-        self.passage_de(equipe, creneau).corriger_score(valeur)
 
     def classement(self):
         """Renvoie les lignes du classement, recalculé à partir des scores actuels."""
