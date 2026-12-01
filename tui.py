@@ -216,10 +216,15 @@ def lignes_classement(jeu):
     return lignes
 
 
-def enregistrer(jeu):
+def ecrire_planning(jeu, chemin="planning.txt"):
+    # Les deux plannings dans un fichier texte prêt à imprimer (aussi utilisé par gui.py)
     lignes = [jeu.nom, ""] + lignes_par_equipe(jeu) + [""] + lignes_par_poste(jeu)
-    with open("planning.txt", "w", encoding="utf-8") as fichier:
+    with open(chemin, "w", encoding="utf-8") as fichier:
         fichier.write("\n".join(lignes))
+
+
+def enregistrer(jeu):
+    ecrire_planning(jeu)
     print("Planning enregistré dans planning.txt, prêt à imprimer.")
 
 

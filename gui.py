@@ -4,11 +4,11 @@
 
 import tkinter as tk
 from datetime import datetime
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 
 from domaine import GrandJeu, ErreurJeu
-from tui import (FIN_PAR_DEFAUT, heure_actuelle, jeu_exemple, lignes_par_equipe,
-                 lignes_par_poste, lignes_classement, lignes_suivi)
+from tui import (FIN_PAR_DEFAUT, ecrire_planning, heure_actuelle, jeu_exemple,
+                 lignes_par_equipe, lignes_par_poste, lignes_classement, lignes_suivi)
 
 jeu = None  # le grand jeu en cours (None tant qu'il n'est pas créé)
 
@@ -145,6 +145,23 @@ def voir_planning_equipes():
 def voir_planning_postes():
     if rotation_prete():
         afficher(lignes_par_poste(jeu))
+
+
+# Clic sur "Enregistrer le planning" : on choisit où enregistrer le fichier
+def enregistrer_planning():
+    if not rotation_prete():
+        return
+    chemin = filedialog.asksaveasfilename(title="Enregistrer le planning",
+                                          initialfile="planning.txt",
+                                          defaultextension=".txt",
+                                          filetypes=[("Fichier texte", "*.txt")])
+    if not chemin:
+        return  # on a cliqué sur Annuler
+    try:
+        ecrire_planning(jeu, chemin)
+        message(f"Planning enregistré dans {chemin}, prêt à imprimer.")
+    except OSError as erreur:
+        message(f"impossible d'enregistrer le planning ({erreur.strerror}).", True)
 
 
 # Clic sur "Classement"
@@ -297,6 +314,7 @@ cadre_voir.pack(fill="x", padx=10, pady=5)
 
 tk.Button(cadre_voir, text="Planning équipes", command=voir_planning_equipes).pack(side="left")
 tk.Button(cadre_voir, text="Planning postes", command=voir_planning_postes).pack(side="left")
+tk.Button(cadre_voir, text="Enregistrer le planning", command=enregistrer_planning).pack(side="left")
 tk.Button(cadre_voir, text="Classement", command=voir_classement).pack(side="left")
 tk.Button(cadre_voir, text="Suivi", command=voir_suivi).pack(side="left")
 tk.Label(cadre_voir, text="   Heure (vide = maintenant) :").pack(side="left")
