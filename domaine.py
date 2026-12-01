@@ -204,6 +204,28 @@ class GrandJeu:
         return nom
 
     def calculer_rotation(self):
+        """Calcule la rotation des équipes entre les postes (F-02).
+
+        PRE : les noms des équipes et des postes sont uniques et
+              self.debut < self.fin (garanti par ajouter_equipe,
+              ajouter_poste et le constructeur).
+        POST : avec E équipes et P postes, si 1 <= E <= P + 1 et si au moins
+               un créneau de 20 minutes tient entre self.debut et self.fin :
+               - self.positions = les P postes, suivis d'un poste
+                 « Attente (QG) » si E = P + 1 ; self.postes est inchangé ;
+               - self.creneaux = k créneaux consécutifs à partir de self.debut,
+                 où k = le plus petit entre le nombre de positions et le
+                 nombre de créneaux de 20 minutes qui finissent au plus tard
+                 à self.fin ;
+               - self.passages = k × E passages : au créneau t, l'équipe i est
+                 à la position (i + t) modulo le nombre de positions. Deux
+                 équipes ne sont donc jamais au même endroit sur un créneau,
+                 et une équipe ne passe jamais deux fois au même endroit.
+               Les résultats d'un calcul précédent sont remplacés.
+               En cas d'erreur, positions, creneaux et passages sont inchangés.
+        RAISES : ErreurJeu si E = 0 ou P = 0 ; ErreurJeu si E > P + 1 ;
+                 ErreurJeu si aucun créneau de 20 minutes ne tient.
+        """
         # Rotation en décalage : au créneau t, l'équipe i va à la position
         # (i + t) % nombre de positions. Deux équipes ne sont donc jamais
         # au même poste en même temps, et personne ne refait un poste.
@@ -245,6 +267,17 @@ class GrandJeu:
         return [p for p in self.passages if p.equipe is equipe]
 
     def equipe_au_poste(self, poste, creneau):
+        """Indique quelle équipe occupe un poste pendant un créneau (EF-02.3).
+
+        PRE : poste est un objet de self.positions et creneau un objet de
+              self.creneaux (comparés par identité, pas par nom).
+        POST : renvoie l'équipe du passage qui a ce poste et ce créneau,
+               ou None si le poste est libre pendant ce créneau (moins
+               d'équipes que de postes) ou si la rotation n'est pas calculée.
+               Il y a au plus un tel passage (aucune collision, F-02).
+               Le jeu n'est pas modifié.
+        RAISES : rien.
+        """
         for p in self.passages:
             if p.poste is poste and p.creneau is creneau:
                 return p.equipe

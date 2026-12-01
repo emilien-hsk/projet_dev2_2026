@@ -105,8 +105,21 @@ def lignes_par_equipe(jeu):
 
 
 def lignes_par_poste(jeu):
+    """Construit le planning par poste, prêt à afficher ou à enregistrer.
+
+    PRE : jeu est un GrandJeu dont la rotation est calculée
+          (jeu.a_une_rotation() vaut True).
+    POST : renvoie une liste de chaînes : le titre
+           « ===== PLANNING PAR POSTE ===== », puis, pour chaque position
+           de jeu.positions (poste d'attente compris), une ligne vide, le nom
+           du poste et une ligne « <créneau>  <équipe> » par créneau, où
+           <équipe> vaut « (libre) » si personne n'occupe le poste.
+           La liste compte donc 1 + nb de positions × (2 + nb de créneaux)
+           lignes. Rien n'est affiché et le jeu n'est pas modifié.
+    RAISES : rien.
+    """
     # Une fiche par poste, pour que chaque animateur sache qui arrive et quand
-    lignes = ["===== PLANNING PAR POSTE ====="]
+    lignes =["===== PLANNING PAR POSTE ====="]
     for poste in jeu.positions:
         lignes.append("")
         lignes.append(poste.nom)
