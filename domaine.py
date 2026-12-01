@@ -177,11 +177,31 @@ class GrandJeu:
 
     def ajouter_equipe(self, nom):
         nom = self.verifier_nom(nom, self.equipes)
+        self._preparer_changement()
         self.equipes.append(Equipe(nom))
 
     def ajouter_poste(self, nom):
         nom = self.verifier_nom(nom, self.postes)
+        self._preparer_changement()
         self.postes.append(Poste(nom))
+
+    def _preparer_changement(self):
+        """Prépare l'ajout d'une équipe ou d'un poste.
+
+        PRE : /
+        POST : la rotation éventuelle est effacée (positions, creneaux et
+               passages sont vides) : elle ne correspondrait plus aux équipes
+               et aux postes, il faudra la recalculer.
+        RAISES : ErreurJeu si un score est déjà encodé (il serait perdu) ;
+                 dans ce cas, rien ne change.
+        """
+        for p in self.passages:
+            if p.score is not None:
+                raise ErreurJeu("des scores sont déjà encodés : on ne peut plus "
+                                "ajouter d'équipe ni de poste.")
+        self.positions = []
+        self.creneaux = []
+        self.passages = []
 
     def verifier_nom(self, nom, deja_la):
         """Nettoie un nom d'équipe ou de poste et vérifie qu'il est utilisable.

@@ -4,10 +4,11 @@
 
 import tkinter as tk
 from datetime import datetime
+from tkinter import filedialog, messagebox
 
 from domaine import GrandJeu, ErreurJeu
-from tui import (FIN_PAR_DEFAUT, heure_actuelle, jeu_exemple, lignes_par_equipe,
-                 lignes_par_poste, lignes_classement, lignes_suivi)
+from tui import (FIN_PAR_DEFAUT, ecrire_planning, heure_actuelle, jeu_exemple,
+                 lignes_par_equipe, lignes_par_poste, lignes_classement, lignes_suivi)
 
 jeu = None  # le grand jeu en cours (None tant qu'il n'est pas créé)
 
@@ -56,6 +57,7 @@ def creer_jeu():
             raise ErreurJeu("il faut une heure de début.")
         fin = lire_heure(entree_fin.get(), FIN_PAR_DEFAUT)
         jeu = GrandJeu(entree_nom.get(), debut, fin)
+        vider_scores()
         message(f"Jeu « {jeu.nom} » créé. Ajoute les équipes et les postes.")
         afficher([])
     except ErreurJeu as erreur:
@@ -66,6 +68,7 @@ def creer_jeu():
 def charger_exemple():
     global jeu
     jeu = jeu_exemple()
+    vider_scores()
     message("Exemple chargé (7 équipes, 6 postes). Clique sur « Calculer la rotation ».")
     afficher(["Équipes : " + ", ".join(e.nom for e in jeu.equipes),
               "Postes : " + ", ".join(p.nom for p in jeu.postes)])
@@ -77,9 +80,10 @@ def ajouter_equipe():
         message("crée d'abord le jeu.", True)
         return
     try:
-        jeu.ajouter_equipe(entree_equipe.get())
+        avait_rotation = jeu.a_une_rotation()
+        jeu.ajouter_equipe(entree_equipe.get())  # efface la rotation (voir domaine.py)
         entree_equipe.delete(0, tk.END)
-        message("Équipe ajoutée.")
+        message_ajout("Équipe ajoutée.", avait_rotation)
         afficher(["Équipes : " + ", ".join(e.nom for e in jeu.equipes)])
     except ErreurJeu as erreur:
         message(erreur, True)
@@ -91,12 +95,22 @@ def ajouter_poste():
         message("crée d'abord le jeu.", True)
         return
     try:
-        jeu.ajouter_poste(entree_poste.get())
+        avait_rotation = jeu.a_une_rotation()
+        jeu.ajouter_poste(entree_poste.get())  # efface la rotation (voir domaine.py)
         entree_poste.delete(0, tk.END)
-        message("Poste ajouté.")
+        message_ajout("Poste ajouté.", avait_rotation)
         afficher(["Postes : " + ", ".join(p.nom for p in jeu.postes)])
     except ErreurJeu as erreur:
         message(erreur, True)
+
+
+def message_ajout(texte, avait_rotation):
+    # Après un ajout, la rotation calculée avant n'existe plus : on le dit
+    if avait_rotation:
+        vider_scores()
+        message(texte + " La rotation a été effacée : recalcule-la.")
+    else:
+        message(texte)
 
 
 # Clic sur "Calculer la rotation"
@@ -104,8 +118,17 @@ def calculer_rotation():
     if jeu is None:
         message("crée d'abord le jeu.", True)
         return
+    nb_scores = len([p for p in jeu.passages if p.score is not None])
+    if nb_scores > 0:
+        # Recalculer la rotation remplace tous les passages, donc tous les scores
+        if not messagebox.askyesno("Recalculer la rotation ?",
+                                   f"{nb_scores} score(s) déjà encodé(s). Recalculer la "
+                                   "rotation les efface. Continuer ?"):
+            message("Rotation inchangée.")
+            return
     try:
         jeu.calculer_rotation()
+        vider_scores()  # les lignes affichées concernaient l'ancienne rotation
         message(f"Rotation prête : {len(jeu.equipes)} équipes, {len(jeu.creneaux)} créneaux.")
         afficher(lignes_par_equipe(jeu))
     except ErreurJeu as erreur:
@@ -122,6 +145,23 @@ def voir_planning_equipes():
 def voir_planning_postes():
     if rotation_prete():
         afficher(lignes_par_poste(jeu))
+
+
+# Clic sur "Enregistrer le planning" : on choisit où enregistrer le fichier
+def enregistrer_planning():
+    if not rotation_prete():
+        return
+    chemin = filedialog.asksaveasfilename(title="Enregistrer le planning",
+                                          initialfile="planning.txt",
+                                          defaultextension=".txt",
+                                          filetypes=[("Fichier texte", "*.txt")])
+    if not chemin:
+        return  # on a cliqué sur Annuler
+    try:
+        ecrire_planning(jeu, chemin)
+        message(f"Planning enregistré dans {chemin}, prêt à imprimer.")
+    except OSError as erreur:
+        message(f"impossible d'enregistrer le planning ({erreur.strerror}).", True)
 
 
 # Clic sur "Classement"
@@ -142,12 +182,25 @@ def voir_suivi():
 
 
 numero_creneau = 0  # le créneau affiché dans la partie 3 (juste pour l'affichage)
+TEXTE_CRENEAU = "(clique sur « Encoder les scores »)"
+
+
+def effacer_lignes():
+    for widget in cadre_lignes.winfo_children():
+        widget.destroy()
+
+
+def vider_scores():
+    # Nouveau jeu ou nouvelle rotation : les lignes affichées ne sont plus valables
+    global numero_creneau
+    numero_creneau = 0
+    effacer_lignes()
+    label_creneau.config(text=TEXTE_CRENEAU)
 
 
 def afficher_creneau():
     # Une ligne par équipe du créneau : "équipe au poste" + une case pour le score
-    for widget in cadre_lignes.winfo_children():
-        widget.destroy()  # on efface les lignes du créneau d'avant
+    effacer_lignes()  # on efface les lignes du créneau d'avant
     creneau = jeu.creneaux[numero_creneau]
     label_creneau.config(text=f"Créneau {numero_creneau + 1}/{len(jeu.creneaux)} : {creneau}")
     ligne = 0
@@ -181,10 +234,12 @@ def ouvrir_scores():
         message(erreur, True)
         return
     creneau = jeu.creneau_a(maintenant)
-    if creneau is None:
-        numero_creneau = 0
-    else:
+    if creneau is not None:
         numero_creneau = jeu.creneaux.index(creneau)
+    elif maintenant >= jeu.creneaux[-1].fin:
+        numero_creneau = len(jeu.creneaux) - 1  # jeu fini : les derniers scores à encoder
+    else:
+        numero_creneau = 0  # jeu pas encore commencé
     afficher_creneau()
 
 
@@ -218,6 +273,8 @@ def valider_score(passage, entree):
         elif passage.score != valeur:
             jeu.corriger_score(passage.equipe, passage.creneau, valeur)
             message(f"Score de {passage.equipe.nom} corrigé.")
+        else:
+            message(f"Score de {passage.equipe.nom} inchangé ({valeur}).")
     except ErreurJeu as erreur:
         message(erreur, True)
 
@@ -261,6 +318,7 @@ cadre_voir.pack(fill="x", padx=10, pady=5)
 
 tk.Button(cadre_voir, text="Planning équipes", command=voir_planning_equipes).pack(side="left")
 tk.Button(cadre_voir, text="Planning postes", command=voir_planning_postes).pack(side="left")
+tk.Button(cadre_voir, text="Enregistrer le planning", command=enregistrer_planning).pack(side="left")
 tk.Button(cadre_voir, text="Classement", command=voir_classement).pack(side="left")
 tk.Button(cadre_voir, text="Suivi", command=voir_suivi).pack(side="left")
 tk.Label(cadre_voir, text="   Heure (vide = maintenant) :").pack(side="left")
@@ -275,7 +333,7 @@ cadre_navigation = tk.Frame(cadre_score)
 cadre_navigation.pack(fill="x")
 tk.Button(cadre_navigation, text="Encoder les scores", command=ouvrir_scores).pack(side="left")
 tk.Button(cadre_navigation, text="◀", command=creneau_precedent).pack(side="left", padx=(20, 0))
-label_creneau = tk.Label(cadre_navigation, text="(clique sur « Encoder les scores »)", width=30)
+label_creneau = tk.Label(cadre_navigation, text=TEXTE_CRENEAU, width=30)
 label_creneau.pack(side="left")
 tk.Button(cadre_navigation, text="▶", command=creneau_suivant).pack(side="left")
 tk.Label(cadre_navigation, text="   Score de 0 à 10, puis OK ou Entrée").pack(side="left")

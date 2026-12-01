@@ -1,5 +1,6 @@
-# Tests de la préparation du jeu (F-01) : GrandJeu.verifier_nom et tui.demander_heure.
-# Chaque test reprend une ligne des tableaux de la page wiki « Spécifications ».
+# Tests de la préparation du jeu (F-01) : GrandJeu.verifier_nom, tui.demander_heure
+# et l'ajout d'une équipe ou d'un poste après le calcul de la rotation.
+# Ceux de verifier_nom et demander_heure reprennent une ligne des tableaux de la page wiki « Spécifications ».
 # Lancement : python -m unittest test_preparation
 
 import unittest
@@ -7,7 +8,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 from domaine import GrandJeu, Equipe, ErreurJeu
-from tui import demander_heure
+from tui import demander_heure, jeu_exemple
 
 MESSAGE_AIDE = "Je n'ai pas compris. Écris l'heure comme 14:00 ou 14h00."
 
@@ -100,6 +101,52 @@ class TestDemanderHeure(unittest.TestCase):
 
     def test_minutes_impossibles(self):  # cas 10
         self.assertEqual(self.demander(["14:60", "23:59"]), (h("23:59"), 1))
+
+
+class TestAjoutApresRotation(unittest.TestCase):
+    # Ajouter une équipe ou un poste efface la rotation, sauf si un score est encodé
+    def setUp(self):
+        self.jeu = jeu_exemple()
+        self.jeu.calculer_rotation()
+
+    def test_equipe_ajoutee_efface_la_rotation(self):
+        self.jeu.ajouter_equipe("Hiboux")
+        self.assertEqual(self.jeu.equipes[-1].nom, "Hiboux")
+        self.assertFalse(self.jeu.a_une_rotation())
+        self.assertEqual(self.jeu.creneaux, [])
+        self.assertEqual(self.jeu.positions, [])
+
+    def test_poste_ajoute_efface_la_rotation(self):
+        self.jeu.ajouter_poste("Radeau")
+        self.assertEqual(self.jeu.postes[-1].nom, "Radeau")
+        self.assertFalse(self.jeu.a_une_rotation())
+
+    def test_rotation_recalculee_avec_la_nouvelle_equipe(self):
+        self.jeu.ajouter_poste("Radeau")
+        self.jeu.ajouter_equipe("Hiboux")
+        self.jeu.calculer_rotation()
+        self.assertEqual(len(self.jeu.passages), 8 * len(self.jeu.creneaux))
+
+    def test_ajout_refuse_apres_un_score(self):
+        premier = self.jeu.passages[0]
+        self.jeu.encoder_score(premier.equipe, premier.creneau, 7, h("14:05"))
+        passages = list(self.jeu.passages)
+        for ajouter in (self.jeu.ajouter_equipe, self.jeu.ajouter_poste):
+            with self.assertRaises(ErreurJeu) as contexte:
+                ajouter("Hiboux")
+            self.assertEqual(str(contexte.exception),
+                             "des scores sont déjà encodés : on ne peut plus "
+                             "ajouter d'équipe ni de poste.")
+        self.assertEqual(len(self.jeu.equipes), 7)
+        self.assertEqual(len(self.jeu.postes), 6)
+        self.assertEqual(self.jeu.passages, passages)
+        self.assertEqual(premier.score, 7)
+
+    def test_nom_refuse_garde_la_rotation(self):
+        passages = list(self.jeu.passages)
+        with self.assertRaises(ErreurJeu):
+            self.jeu.ajouter_equipe("loups")  # existe déjà (Loups)
+        self.assertEqual(self.jeu.passages, passages)
 
 
 if __name__ == "__main__":
