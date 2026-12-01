@@ -234,10 +234,12 @@ def ouvrir_scores():
         message(erreur, True)
         return
     creneau = jeu.creneau_a(maintenant)
-    if creneau is None:
-        numero_creneau = 0
-    else:
+    if creneau is not None:
         numero_creneau = jeu.creneaux.index(creneau)
+    elif maintenant >= jeu.creneaux[-1].fin:
+        numero_creneau = len(jeu.creneaux) - 1  # jeu fini : les derniers scores à encoder
+    else:
+        numero_creneau = 0  # jeu pas encore commencé
     afficher_creneau()
 
 
@@ -271,6 +273,8 @@ def valider_score(passage, entree):
         elif passage.score != valeur:
             jeu.corriger_score(passage.equipe, passage.creneau, valeur)
             message(f"Score de {passage.equipe.nom} corrigé.")
+        else:
+            message(f"Score de {passage.equipe.nom} inchangé ({valeur}).")
     except ErreurJeu as erreur:
         message(erreur, True)
 
