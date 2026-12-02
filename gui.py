@@ -44,6 +44,15 @@ def message(texte, erreur=False):
         label_message.config(text=texte, fg="green")
 
 
+def confirmer_remplacement():
+    # Remplacer un jeu qui a des scores les ferait perdre : on demande d'abord
+    if jeu is None or jeu.nombre_scores() == 0:
+        return True
+    return messagebox.askyesno("Remplacer le jeu ?",
+                               f"Le jeu « {jeu.nom} » a {jeu.nombre_scores()} score(s) "
+                               "encodé(s). Le remplacer les efface. Continuer ?")
+
+
 def rotation_prete():
     if jeu is None or not jeu.a_une_rotation():
         message("il faut d'abord créer le jeu et calculer la rotation.", True)
@@ -61,7 +70,11 @@ def creer_jeu():
         if debut is None:
             raise ErreurJeu("il faut une heure de début.")
         fin = lire_heure(entree_fin.get(), FIN_PAR_DEFAUT)
-        jeu = GrandJeu(entree_nom.get(), debut, fin)
+        nouveau = GrandJeu(entree_nom.get(), debut, fin)
+        if not confirmer_remplacement():
+            message("Jeu en cours gardé.")
+            return
+        jeu = nouveau
         vider_scores()
         message(f"Jeu « {jeu.nom} » créé. Ajoute les équipes et les postes.")
         afficher([])
@@ -72,6 +85,9 @@ def creer_jeu():
 # Clic sur "Charger l'exemple"
 def charger_exemple():
     global jeu
+    if not confirmer_remplacement():
+        message("Jeu en cours gardé.")
+        return
     jeu = jeu_exemple()
     vider_scores()
     message("Exemple chargé (7 équipes, 6 postes). Clique sur « Calculer la rotation ».")
@@ -123,7 +139,7 @@ def calculer_rotation():
     if jeu is None:
         message("crée d'abord le jeu.", True)
         return
-    nb_scores = len([p for p in jeu.passages if p.score is not None])
+    nb_scores = jeu.nombre_scores()
     if nb_scores > 0:
         # Recalculer la rotation remplace tous les passages, donc tous les scores
         if not messagebox.askyesno("Recalculer la rotation ?",
