@@ -27,6 +27,13 @@ class Poste:
     def __init__(self, nom, attente=False):
         self.nom = nom
         self.attente = attente  # True seulement pour le poste d'attente au QG
+        self.ouvert = True  # False quand Fennec ferme le poste pendant le jeu (F-06)
+
+    def fermer(self):
+        self.ouvert = False
+
+    def rouvrir(self):
+        self.ouvert = True
 
 
 class Creneau:
@@ -228,9 +235,10 @@ class GrandJeu:
         PRE : les noms des équipes et des postes sont uniques et
               self.debut < self.fin (garanti par ajouter_equipe,
               ajouter_poste et le constructeur).
-        POST : avec E équipes et P postes, si 1 <= E <= P + 1 et si au moins
-               un créneau de 20 minutes tient entre self.debut et self.fin :
-               - self.positions = les P postes, suivis d'un poste
+        POST : avec E équipes et P postes ouverts (un poste fermé par
+               fermer_poste n'est plus utilisé), si 1 <= E <= P + 1 et si au
+               moins un créneau de 20 minutes tient entre self.debut et self.fin :
+               - self.positions = les P postes ouverts, suivis d'un poste
                  « Attente (QG) » si E = P + 1 ; self.postes est inchangé ;
                - self.creneaux = k créneaux consécutifs à partir de self.debut,
                  où k = le plus petit entre le nombre de positions et le
@@ -248,15 +256,16 @@ class GrandJeu:
         # Rotation en décalage : au créneau t, l'équipe i va à la position
         # (i + t) % nombre de positions. Deux équipes ne sont donc jamais
         # au même poste en même temps, et personne ne refait un poste.
+        ouverts = [poste for poste in self.postes if poste.ouvert]
         nb_equipes = len(self.equipes)
-        nb_postes = len(self.postes)
+        nb_postes = len(ouverts)
         if nb_equipes == 0 or nb_postes == 0:
             raise ErreurJeu("il faut au moins une équipe et un poste.")
         if nb_equipes > nb_postes + 1:
             raise ErreurJeu(f"{nb_equipes} équipes pour {nb_postes} postes, c'est trop. "
                             "Il faut au maximum une équipe de plus que de postes.")
 
-        positions = list(self.postes)
+        positions = list(ouverts)
         if nb_equipes > nb_postes:
             positions.append(Poste("Attente (QG)", attente=True))
 
@@ -311,6 +320,98 @@ class GrandJeu:
             if p.poste is poste and p.creneau is creneau:
                 return p.equipe
         return None  # personne à ce poste pendant ce créneau
+
+    def equipes_au_poste(self, poste, creneau):
+        """Donne toutes les équipes présentes à un poste pendant un créneau (F-06).
+
+        PRE : poste est un objet de self.positions et creneau un objet de
+              self.creneaux (comparés par identité, pas par nom).
+        POST : renvoie la liste des équipes des passages qui ont ce poste et
+               ce créneau, dans l'ordre de self.passages : liste vide si le
+               poste est libre ou si la rotation n'est pas calculée, une équipe
+               au plus pour un poste simple, et parfois plusieurs au poste
+               d'attente après la fermeture d'un poste (voir recalculer_rotation).
+               Le jeu n'est pas modifié.
+        RAISES : rien.
+        """
+        return [p.equipe for p in self.passages if p.poste is poste and p.creneau is creneau]
+
+    def fermer_poste(self, poste, maintenant):
+        """Ferme un poste pendant le jeu et replace les équipes qui y étaient attendues (F-06).
+
+        PRE : maintenant est un datetime du même jour que les heures du jeu.
+        POST : poste.ouvert vaut False (EF-06.1) et les épreuves à venir sont
+               recalculées par recalculer_rotation(maintenant) ; renvoie la liste
+               des passages déplacés. Si le recalcul échoue, le poste est rouvert
+               et rien ne change.
+        RAISES : ErreurJeu si la rotation n'est pas calculée ; si poste n'est pas
+                 un poste de self.postes (le poste d'attente ne se ferme pas) ;
+                 s'il est déjà fermé ; si c'est le dernier poste ouvert.
+                 Dans ces cas, rien ne change.
+        """
+        if not self.a_une_rotation():
+            raise ErreurJeu("il faut d'abord calculer la rotation.")
+        if poste not in self.postes:
+            raise ErreurJeu(f"« {poste.nom} » n'est pas un poste qu'on peut fermer.")
+        if not poste.ouvert:
+            raise ErreurJeu(f"le poste « {poste.nom} » est déjà fermé.")
+        if len([p for p in self.postes if p.ouvert]) == 1:
+            raise ErreurJeu(f"« {poste.nom} » est le dernier poste ouvert : "
+                            "on ne peut pas le fermer.")
+        poste.fermer()
+        try:
+            return self.recalculer_rotation(maintenant)
+        except ErreurJeu:
+            poste.rouvrir()  # jamais de poste fermé sans planning qui en tienne compte
+            raise
+
+    def recalculer_rotation(self, maintenant):
+        """Replace les équipes attendues à un poste fermé (EF-06.3, EF-06.5 à EF-06.7).
+
+        PRE : maintenant est un datetime du même jour que les heures du jeu.
+        POST : les passages des créneaux déjà commencés à maintenant (celui en
+               cours compris : les équipes sont sur place, QO-15) et tous les
+               scores sont inchangés (RM-05). Chaque passage d'un créneau à venir
+               dont le poste est fermé change de poste :
+               - le premier poste ouvert de self.positions, libre pendant ce
+                 créneau, que l'équipe ne fait ni avant ni après (EF-02.2, EF-02.8) ;
+               - sinon le poste d'attente, ajouté à self.positions s'il n'y était
+                 pas : l'équipe passe son tour au QG, même si elle y passe déjà
+                 (le QG peut accueillir plusieurs équipes, QO-13 et QO-17).
+               Plus aucun passage à venir n'est à un poste fermé (EF-06.7) et
+               les autres passages ne changent pas : les fiches déjà imprimées
+               des autres équipes restent justes. Renvoie la liste des passages
+               déplacés, dans l'ordre de self.passages (vide si aucun).
+        RAISES : rien.
+        """
+        attente = None
+        for position in self.positions:
+            if position.attente:
+                attente = position
+        if attente is None:
+            attente = Poste("Attente (QG)", attente=True)
+
+        deplaces = []
+        for p in self.passages:
+            if p.poste.ouvert or p.creneau.a_commence(maintenant):
+                continue  # poste ouvert, ou épreuve déjà commencée : on n'y touche pas
+            nouveau = self._poste_libre(p.equipe, p.creneau)
+            p.poste = nouveau if nouveau is not None else attente
+            deplaces.append(p)
+
+        if attente not in self.positions and any(p.poste is attente for p in deplaces):
+            self.positions.append(attente)
+        return deplaces
+
+    def _poste_libre(self, equipe, creneau):
+        # Premier poste ouvert, libre pendant ce créneau, que l'équipe ne fait jamais
+        faits_par_l_equipe = [p.poste for p in self.passages_de(equipe)]
+        occupes = [p.poste for p in self.passages if p.creneau is creneau]
+        for poste in self.positions:
+            if (not poste.attente and poste.ouvert
+                    and poste not in faits_par_l_equipe and poste not in occupes):
+                return poste
+        return None
 
     def creneau_a(self, maintenant):
         """Renvoie le créneau en cours à cet instant, ou None s'il n'y en a pas."""
