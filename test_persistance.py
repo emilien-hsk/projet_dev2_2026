@@ -55,6 +55,17 @@ class TestSauvegarde(unittest.TestCase):
         self.assertEqual([p.score for p in relu.passages], [p.score for p in self.jeu.passages])
         self.assertEqual(relu.nombre_scores(), 2)
 
+    def test_aller_retour_apres_fermeture_d_un_poste(self):  # F-06
+        self.encoder(0, 7)
+        self.jeu.fermer_poste(self.jeu.postes[0], h("14:45"))  # deux équipes au QG certains créneaux
+        sauvegarder(self.jeu, self.chemin)
+        relu = charger(self.chemin)
+        self.assertEqual([p.ouvert for p in relu.postes], [p.ouvert for p in self.jeu.postes])
+        self.assertFalse(relu.postes[0].ouvert)
+        self.assertEqual(lignes_par_equipe(relu), lignes_par_equipe(self.jeu))
+        self.assertEqual(lignes_par_poste(relu), lignes_par_poste(self.jeu))
+        self.assertEqual(classement(relu), classement(self.jeu))
+
     def test_jeu_sans_rotation(self):
         jeu = GrandJeu("Sans rotation", h("09:00"), h("12:00"))
         jeu.ajouter_equipe("Loups")

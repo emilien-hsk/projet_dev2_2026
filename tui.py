@@ -152,23 +152,26 @@ def lignes_par_poste(jeu):
     POST : renvoie une liste de chaînes : le titre
            « ===== PLANNING PAR POSTE ===== », puis, pour chaque position
            de jeu.positions (poste d'attente compris), une ligne vide, le nom
-           du poste et une ligne « <créneau>  <équipe> » par créneau, où
-           <équipe> vaut « (libre) » si personne n'occupe le poste.
+           du poste, suivi de « (fermé) » s'il a été fermé (F-06), et une ligne
+           « <créneau>  <équipes> » par créneau, où <équipes> donne les noms
+           des équipes présentes séparés par des virgules (plusieurs seulement
+           au poste d'attente, après la fermeture d'un poste) ou vaut
+           « (libre) » si personne n'occupe le poste.
            La liste compte donc 1 + nb de positions × (2 + nb de créneaux)
            lignes. Rien n'est affiché et le jeu n'est pas modifié.
     RAISES : rien.
     """
     # Une fiche par poste, pour que chaque animateur sache qui arrive et quand
-    lignes =["===== PLANNING PAR POSTE ====="]
+    lignes = ["===== PLANNING PAR POSTE ====="]
     for poste in jeu.positions:
         lignes.append("")
-        lignes.append(poste.nom)
+        lignes.append(poste.nom if poste.ouvert else f"{poste.nom} (fermé)")
         for creneau in jeu.creneaux:
-            equipe = jeu.equipe_au_poste(poste, creneau)
-            if equipe is None:
+            equipes = jeu.equipes_au_poste(poste, creneau)
+            if len(equipes) == 0:
                 lignes.append(f"  {creneau}  (libre)")
             else:
-                lignes.append(f"  {creneau}  {equipe.nom}")
+                lignes.append(f"  {creneau}  " + ", ".join(e.nom for e in equipes))
     return lignes
 
 
@@ -250,6 +253,44 @@ def encoder_un_score(jeu):
         print(f"Oups, {erreur}")
 
 
+def lignes_fermeture(poste, maintenant, deplaces):
+    # Ce que Fennec doit annoncer par talkie après la fermeture d'un poste (aussi utilisé par gui.py)
+    lignes = [f"===== POSTE « {poste.nom} » FERMÉ À {maintenant:%Hh%M} ====="]
+    if len(deplaces) == 0:
+        lignes.append("Aucune équipe n'y était encore attendue : les plannings ne changent pas.")
+    else:
+        lignes.append("Équipes replacées (les autres gardent leur planning) :")
+        for p in deplaces:
+            lignes.append(f"  {p.equipe.nom} : {p.creneau}  {p.poste.nom} au lieu de {poste.nom}")
+    return lignes
+
+
+def fermer_un_poste(jeu):
+    # F-06 : un animateur est malade, on ferme son poste et on replace les équipes attendues
+    maintenant = demander_heure("Quelle heure est-il ? (Entrée = maintenant) ", heure_actuelle())
+    ouverts = [p for p in jeu.postes if p.ouvert]
+    print("\nPostes ouverts :")
+    for numero, poste in enumerate(ouverts, start=1):
+        print(f"  {numero:>2}. {poste.nom}")
+    texte = input("Numéro du poste à fermer (Entrée pour annuler) : ").strip()
+    if texte == "":
+        return
+    if not texte.isdigit() or not 1 <= int(texte) <= len(ouverts):
+        print("Je n'ai pas compris, choisis un numéro de la liste.")
+        return
+    poste = ouverts[int(texte) - 1]
+    if not confirmer(f"Fermer le poste « {poste.nom} » à {maintenant:%Hh%M} ?"):
+        print("Poste gardé ouvert.")
+        return
+    try:
+        deplaces = jeu.fermer_poste(poste, maintenant)
+    except ErreurJeu as erreur:
+        print(f"Oups, {erreur}")
+        return
+    print("\n".join(lignes_fermeture(poste, maintenant, deplaces)))
+    sauvegarder_jeu(jeu)
+
+
 def lignes_classement(jeu):
     lignes = ["===== CLASSEMENT ====="]
     for ligne in jeu.classement():
@@ -281,6 +322,7 @@ def main():
         print(" 6. Voir le classement")
         print(" 7. Suivre le jeu (où est chaque équipe)")
         print(" 8. Encoder ou corriger un score")
+        print(" 9. Gérer un imprévu : fermer un poste")
         print(" 0. Quitter")
         choix = input("Ton choix : ").strip()
 
@@ -297,7 +339,7 @@ def main():
             jeu = jeu_exemple()
             lancer_rotation(jeu)
             sauvegarder_jeu(jeu)
-        elif choix in ["3", "4", "5", "6", "7", "8"] and (jeu is None or not jeu.a_une_rotation()):
+        elif choix in ["3", "4", "5", "6", "7", "8", "9"] and (jeu is None or not jeu.a_une_rotation()):
             print("Il faut d'abord préparer un jeu (1) ou charger l'exemple (2).")
         elif choix == "3":
             print("\n".join(lignes_par_equipe(jeu)))
@@ -311,6 +353,8 @@ def main():
             suivre_jeu(jeu)
         elif choix == "8":
             encoder_un_score(jeu)
+        elif choix == "9":
+            fermer_un_poste(jeu)
         else:
             print("Je n'ai pas compris, choisis un numéro du menu.")
 
