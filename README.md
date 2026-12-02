@@ -47,9 +47,10 @@ Les tests sont aussi lancés automatiquement par GitHub Actions à chaque push s
 
 | Fichier | Ce qui est testé |
 |---|---|
-| `test_preparation.py` | `GrandJeu.verifier_nom` et `tui.demander_heure` (préparation du jeu, F-01) |
+| `test_preparation.py` | `GrandJeu.verifier_nom`, `tui.demander_heure` et l'ajout d'une équipe ou d'un poste après la rotation (préparation du jeu, F-01) |
 | `test_suivi.py` | `Passage.etat`, `GrandJeu.passage_actuel` et `GrandJeu.passage_suivant` (suivi en direct, F-03) |
 | `test_classement.py` | `Classement.lignes` (classement, F-05) |
+| `test_planning.py` | `tui.ecrire_planning` (enregistrement du planning dans un fichier texte, EF-02.3) |
 
 ## Organisation du code
 
