@@ -1,6 +1,6 @@
 # Domaine de l'application : les données et les règles des grands jeux.
 # Pas de print ni d'input ici : en cas de problème, on lève une ErreurJeu
-# et c'est l'interface (tui.py) qui affiche le message.
+# et c'est l'interface (tui.py ou gui.py) qui affiche le message.
 
 from datetime import timedelta
 from enum import Enum
@@ -195,10 +195,9 @@ class GrandJeu:
         RAISES : ErreurJeu si un score est déjà encodé (il serait perdu) ;
                  dans ce cas, rien ne change.
         """
-        for p in self.passages:
-            if p.score is not None:
-                raise ErreurJeu("des scores sont déjà encodés : on ne peut plus "
-                                "ajouter d'équipe ni de poste.")
+        if self.nombre_scores() > 0:
+            raise ErreurJeu("des scores sont déjà encodés : on ne peut plus "
+                            "ajouter d'équipe ni de poste.")
         self.positions = []
         self.creneaux = []
         self.passages = []
@@ -282,6 +281,16 @@ class GrandJeu:
 
     def a_une_rotation(self):
         return len(self.passages) > 0
+
+    def nombre_scores(self):
+        """Compte les scores déjà encodés.
+
+        PRE : /
+        POST : renvoie le nombre de passages dont le score n'est pas None
+               (0 si la rotation n'est pas calculée). Le jeu n'est pas modifié.
+        RAISES : rien.
+        """
+        return len([p for p in self.passages if p.score is not None])
 
     def passages_de(self, equipe):
         return [p for p in self.passages if p.equipe is equipe]

@@ -1,5 +1,5 @@
-# Tests de la préparation du jeu (F-01) : GrandJeu.verifier_nom, tui.demander_heure
-# et l'ajout d'une équipe ou d'un poste après le calcul de la rotation.
+# Tests de la préparation du jeu (F-01) : GrandJeu.verifier_nom, tui.demander_heure,
+# l'ajout d'une équipe ou d'un poste après le calcul de la rotation et GrandJeu.nombre_scores.
 # Ceux de verifier_nom et demander_heure reprennent une ligne des tableaux de la page wiki « Spécifications ».
 # Lancement : python -m unittest test_preparation
 
@@ -141,6 +141,16 @@ class TestAjoutApresRotation(unittest.TestCase):
         self.assertEqual(len(self.jeu.postes), 6)
         self.assertEqual(self.jeu.passages, passages)
         self.assertEqual(premier.score, 7)
+
+    def test_nombre_scores(self):
+        self.assertEqual(GrandJeu("Vide", h("14:00"), h("17:30")).nombre_scores(), 0)
+        self.assertEqual(self.jeu.nombre_scores(), 0)
+        premier, second = self.jeu.passages[0], self.jeu.passages[1]
+        self.jeu.encoder_score(premier.equipe, premier.creneau, 7, h("14:05"))
+        self.jeu.encoder_score(second.equipe, second.creneau, 0, h("14:05"))
+        self.assertEqual(self.jeu.nombre_scores(), 2)  # un score de 0 compte aussi
+        self.jeu.corriger_score(premier.equipe, premier.creneau, 9)
+        self.assertEqual(self.jeu.nombre_scores(), 2)  # une correction n'ajoute rien
 
     def test_nom_refuse_garde_la_rotation(self):
         passages = list(self.jeu.passages)

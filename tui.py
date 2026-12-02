@@ -39,6 +39,19 @@ def demander_heure(question, defaut=None):
             print("Je n'ai pas compris. Écris l'heure comme 14:00 ou 14h00.")
 
 
+def confirmer(question):
+    # Question fermée : seule une réponse qui commence par « o » (oui) vaut accord
+    return input(question + " (o/n) ").strip().lower().startswith("o")
+
+
+def remplacement_accepte(jeu):
+    # Remplacer un jeu qui a des scores les ferait perdre : on demande d'abord
+    if jeu is None or jeu.nombre_scores() == 0:
+        return True
+    return confirmer(f"Le jeu « {jeu.nom} » a {jeu.nombre_scores()} score(s) encodé(s). "
+                     "Le remplacer les efface. Continuer ?")
+
+
 def demander_noms(question, ajouter):
     print("(laisse vide et appuie sur Entrée quand tu as fini)")
     while True:
@@ -246,6 +259,8 @@ def main():
         if choix == "0":
             print("À la prochaine, et bon jeu !")
             break
+        elif choix in ["1", "2"] and not remplacement_accepte(jeu):
+            print("Jeu en cours gardé.")
         elif choix == "1":
             jeu = preparer_jeu()
             lancer_rotation(jeu)
