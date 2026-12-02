@@ -11,6 +11,8 @@ from tui import (FIN_PAR_DEFAUT, ecrire_planning, heure_actuelle, jeu_exemple,
                  lignes_par_equipe, lignes_par_poste, lignes_classement, lignes_suivi)
 
 jeu = None  # le grand jeu en cours (None tant qu'il n'est pas créé)
+suivi_affiche = False  # True quand la zone de texte montre le suivi du jeu
+INTERVALLE_SUIVI_MS = 30000  # le suivi affiché se recalcule toutes les 30 secondes (EF-03.4)
 
 
 def lire_heure(texte, defaut):
@@ -27,7 +29,10 @@ def lire_heure(texte, defaut):
         raise ErreurJeu(f"je ne comprends pas l'heure « {texte} » (écris 14:00 ou 14h00).")
 
 
-def afficher(lignes):
+def afficher(lignes, suivi=False):
+    # suivi=True seulement pour le suivi du jeu : c'est lui qui se met à jour tout seul
+    global suivi_affiche
+    suivi_affiche = suivi
     zone_texte.delete("1.0", tk.END)
     zone_texte.insert(tk.END, "\n".join(lignes))
 
@@ -176,9 +181,23 @@ def voir_suivi():
         return
     try:
         maintenant = lire_heure(entree_heure.get(), heure_actuelle())
-        afficher(lignes_suivi(jeu, maintenant))
+        afficher(lignes_suivi(jeu, maintenant), suivi=True)
+        message("Suivi affiché : il se met à jour tout seul toutes les 30 secondes.")
     except ErreurJeu as erreur:
         message(erreur, True)
+
+
+# Appelée toutes les 30 secondes par Tkinter (fenetre.after), sans clic de Fennec (EF-03.4)
+def rafraichir_suivi():
+    if suivi_affiche and jeu is not None and jeu.a_une_rotation():
+        try:
+            maintenant = lire_heure(entree_heure.get(), heure_actuelle())
+            position = zone_texte.yview()[0]  # on garde l'endroit où on a fait défiler le texte
+            afficher(lignes_suivi(jeu, maintenant), suivi=True)
+            zone_texte.yview_moveto(position)
+        except ErreurJeu:
+            pass  # heure mal écrite : l'erreur s'affichera au prochain clic sur « Suivi »
+    fenetre.after(INTERVALLE_SUIVI_MS, rafraichir_suivi)
 
 
 numero_creneau = 0  # le créneau affiché dans la partie 3 (juste pour l'affichage)
@@ -348,4 +367,5 @@ label_message.pack(pady=5)
 zone_texte = tk.Text(fenetre, width=90, height=15, font=("Courier", 10))
 zone_texte.pack(padx=10, pady=5)
 
+fenetre.after(INTERVALLE_SUIVI_MS, rafraichir_suivi)  # premier rafraîchissement du suivi
 fenetre.mainloop()
