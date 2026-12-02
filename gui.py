@@ -9,7 +9,8 @@ from tkinter import filedialog, messagebox
 from domaine import GrandJeu, ErreurJeu
 from persistance import charger, sauvegarder
 from tui import (FIN_PAR_DEFAUT, ecrire_planning, heure_actuelle, jeu_exemple,
-                 lignes_par_equipe, lignes_par_poste, lignes_classement, lignes_suivi)
+                 lignes_par_equipe, lignes_par_poste, lignes_classement, lignes_fermeture,
+                 lignes_suivi)
 
 jeu = None  # le grand jeu en cours (None tant qu'il n'est pas créé)
 suivi_affiche = False  # True quand la zone de texte montre le suivi du jeu
@@ -221,6 +222,34 @@ def voir_suivi():
         message(erreur, True)
 
 
+# Clic sur "Fermer le poste" (imprévu, F-06) : à l'heure de la case Heure de la partie 2
+def fermer_un_poste():
+    if not rotation_prete():
+        return
+    try:
+        maintenant = lire_heure(entree_heure.get(), heure_actuelle())
+        nom = entree_fermer.get().strip()
+        trouves = [p for p in jeu.postes if p.ouvert and p.nom.lower() == nom.lower()]
+        if len(trouves) == 0:
+            raise ErreurJeu(f"aucun poste ouvert ne s'appelle « {nom} ».")
+        poste = trouves[0]
+        if not messagebox.askyesno("Fermer le poste ?",
+                                   f"Fermer le poste « {poste.nom} » à {maintenant:%Hh%M} ? "
+                                   "Les équipes qui y sont encore attendues seront replacées."):
+            message("Poste gardé ouvert.")
+            return
+        deplaces = jeu.fermer_poste(poste, maintenant)
+    except ErreurJeu as erreur:
+        message(erreur, True)
+        return
+    entree_fermer.delete(0, tk.END)
+    message(f"Poste « {poste.nom} » fermé : {len(deplaces)} équipe(s) replacée(s).")
+    afficher(lignes_fermeture(poste, maintenant, deplaces) + [""] + lignes_par_poste(jeu))
+    if cadre_lignes.winfo_children():
+        afficher_creneau()  # la zone des scores montre les nouveaux postes
+    sauvegarder_jeu()
+
+
 # Appelée toutes les 30 secondes par Tkinter (fenetre.after), sans clic de Fennec (EF-03.4)
 def rafraichir_suivi():
     if suivi_affiche and jeu is not None and jeu.a_une_rotation():
@@ -417,6 +446,17 @@ tk.Label(cadre_navigation, text="   Score de 0 à 10, puis OK ou Entrée").pack(
 
 cadre_lignes = tk.Frame(cadre_score)  # les lignes des équipes viennent ici
 cadre_lignes.pack(fill="x", pady=5)
+
+# 4) Imprévu (F-06)
+cadre_imprevu = tk.LabelFrame(fenetre, text="4. Imprévu : fermer un poste")
+cadre_imprevu.pack(fill="x", padx=10, pady=5)
+
+tk.Label(cadre_imprevu, text="Poste à fermer :").pack(side="left")
+entree_fermer = tk.Entry(cadre_imprevu)
+entree_fermer.pack(side="left")
+tk.Button(cadre_imprevu, text="Fermer le poste", command=fermer_un_poste).pack(side="left")
+tk.Label(cadre_imprevu, text="   à l'heure de la case Heure (partie 2) ; "
+                             "les équipes attendues sont replacées").pack(side="left")
 
 # Message (vert = ok, rouge = erreur) et zone d'affichage
 label_message = tk.Label(fenetre, text="Crée un jeu ou charge l'exemple pour commencer.")

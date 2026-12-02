@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime
 
 from domaine import ErreurJeu, GrandJeu
-from tui import jeu_exemple
+from tui import jeu_exemple, lignes_fermeture, lignes_par_poste
 
 
 def h(texte):
@@ -120,6 +120,32 @@ class TestFermerPosteAvecPlacesLibres(unittest.TestCase):
         self.assertEqual(jeu.fermer_poste(p1, h("14:10")), [])
         self.assertEqual(etat(jeu), avant)
         self.assertFalse(p1.ouvert)
+
+
+class TestAffichageApresFermeture(unittest.TestCase):
+    def setUp(self):
+        self.jeu = jeu_exemple()
+        self.jeu.calculer_rotation()
+        self.corde = self.jeu.postes[0]
+        self.deplaces = self.jeu.fermer_poste(self.corde, h("14:45"))
+
+    def test_planning_par_poste(self):
+        lignes = lignes_par_poste(self.jeu)
+        self.assertEqual(len(lignes), 1 + 7 * (2 + 7))  # même nombre de lignes qu'avant
+        debut = lignes.index("Corde (fermé)")
+        self.assertEqual(lignes[debut + 1:debut + 8],
+                         ["  14h00-14h20  Loups", "  14h20-14h40  Lynx", "  14h40-15h00  Ours",
+                          "  15h00-15h20  (libre)", "  15h20-15h40  (libre)",
+                          "  15h40-16h00  (libre)", "  16h00-16h20  (libre)"])
+        self.assertIn("  15h00-15h20  Renards, Faucons", lignes)  # deux équipes au QG
+
+    def test_message_de_fermeture(self):
+        self.assertEqual(lignes_fermeture(self.corde, h("14:45"), self.deplaces)[:3],
+                         ["===== POSTE « Corde » FERMÉ À 14h45 =====",
+                          "Équipes replacées (les autres gardent leur planning) :",
+                          "  Faucons : 15h00-15h20  Attente (QG) au lieu de Corde"])
+        self.assertEqual(lignes_fermeture(self.corde, h("14:45"), [])[1],
+                         "Aucune équipe n'y était encore attendue : les plannings ne changent pas.")
 
 
 class TestFermerPosteRefus(unittest.TestCase):

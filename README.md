@@ -35,6 +35,8 @@ Dans les deux interfaces, « Charger l'exemple » prépare le jeu « La malédic
 
 Le jeu est sauvegardé automatiquement après chaque changement (création, équipes, postes, rotation, scores) dans `sauvegarde.json`, à côté des fichiers du programme. Au démarrage suivant, les deux interfaces proposent de reprendre ce jeu : même après un arrêt brutal de l'ordinateur, rien de ce qui a été encodé n'est perdu. Ce fichier n'est pas le planning à imprimer : le planning est enregistré à part, dans un fichier texte (`planning.txt` par défaut).
 
+En cas d'imprévu (par exemple un animateur malade), un poste peut être fermé en cours de jeu : choix 9 de l'interface en terminal, ou partie « 4. Imprévu » de l'interface graphique. Les épreuves déjà commencées et les scores ne changent pas ; chaque équipe encore attendue à ce poste est envoyée sur un poste libre qu'elle n'a pas fait, ou passe son tour au QG. Les autres équipes gardent leur planning.
+
 ## Tests
 
 Depuis le dossier du projet :
@@ -48,6 +50,7 @@ python -m unittest -v
 | `test_preparation.py` | `GrandJeu.verifier_nom` et `tui.demander_heure` (préparation du jeu, F-01) |
 | `test_suivi.py` | `Passage.etat`, `GrandJeu.passage_actuel` et `GrandJeu.passage_suivant` (suivi en direct, F-03) |
 | `test_persistance.py` | `persistance.sauvegarder` et `persistance.charger` (sauvegarde du jeu, ENF-04) |
+| `test_imprevu.py` | `GrandJeu.fermer_poste`, `GrandJeu.recalculer_rotation`, `GrandJeu.equipes_au_poste` et l'affichage après la fermeture d'un poste (imprévu, F-06) |
 | `test_classement.py` | `Classement.lignes` (classement, F-05) |
 
 ## Organisation du code
