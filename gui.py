@@ -7,6 +7,7 @@ from datetime import datetime
 from tkinter import filedialog, messagebox
 
 from domaine import GrandJeu, ErreurJeu
+from persistance import charger, sauvegarder
 from tui import (FIN_PAR_DEFAUT, ecrire_planning, heure_actuelle, jeu_exemple,
                  lignes_par_equipe, lignes_par_poste, lignes_classement, lignes_suivi)
 
@@ -44,6 +45,19 @@ def message(texte, erreur=False):
         label_message.config(text=texte, fg="green")
 
 
+def sauvegarder_jeu():
+    # Après chaque changement : le jeu survit à un arrêt brutal de l'ordinateur (ENF-04)
+    try:
+        sauvegarder(jeu)
+    except OSError as erreur:
+        message(f"le jeu n'a pas pu être sauvegardé ({erreur.strerror}).", True)
+
+
+def afficher_equipes_et_postes():
+    afficher(["Équipes : " + ", ".join(e.nom for e in jeu.equipes),
+              "Postes : " + ", ".join(p.nom for p in jeu.postes)])
+
+
 def confirmer_remplacement():
     # Remplacer un jeu qui a des scores les ferait perdre : on demande d'abord
     if jeu is None or jeu.nombre_scores() == 0:
@@ -78,6 +92,7 @@ def creer_jeu():
         vider_scores()
         message(f"Jeu « {jeu.nom} » créé. Ajoute les équipes et les postes.")
         afficher([])
+        sauvegarder_jeu()
     except ErreurJeu as erreur:
         message(erreur, True)
 
@@ -91,8 +106,8 @@ def charger_exemple():
     jeu = jeu_exemple()
     vider_scores()
     message("Exemple chargé (7 équipes, 6 postes). Clique sur « Calculer la rotation ».")
-    afficher(["Équipes : " + ", ".join(e.nom for e in jeu.equipes),
-              "Postes : " + ", ".join(p.nom for p in jeu.postes)])
+    afficher_equipes_et_postes()
+    sauvegarder_jeu()
 
 
 # Clic sur "Ajouter l'équipe"
@@ -106,6 +121,7 @@ def ajouter_equipe():
         entree_equipe.delete(0, tk.END)
         message_ajout("Équipe ajoutée.", avait_rotation)
         afficher(["Équipes : " + ", ".join(e.nom for e in jeu.equipes)])
+        sauvegarder_jeu()
     except ErreurJeu as erreur:
         message(erreur, True)
 
@@ -121,6 +137,7 @@ def ajouter_poste():
         entree_poste.delete(0, tk.END)
         message_ajout("Poste ajouté.", avait_rotation)
         afficher(["Postes : " + ", ".join(p.nom for p in jeu.postes)])
+        sauvegarder_jeu()
     except ErreurJeu as erreur:
         message(erreur, True)
 
@@ -152,6 +169,7 @@ def calculer_rotation():
         vider_scores()  # les lignes affichées concernaient l'ancienne rotation
         message(f"Rotation prête : {len(jeu.equipes)} équipes, {len(jeu.creneaux)} créneaux.")
         afficher(lignes_par_equipe(jeu))
+        sauvegarder_jeu()
     except ErreurJeu as erreur:
         message(erreur, True)
 
@@ -214,6 +232,28 @@ def rafraichir_suivi():
         except ErreurJeu:
             pass  # heure mal écrite : l'erreur s'affichera au prochain clic sur « Suivi »
     fenetre.after(INTERVALLE_SUIVI_MS, rafraichir_suivi)
+
+
+# Au démarrage : on propose de reprendre le jeu sauvegardé, s'il y en a un (ENF-04)
+def reprendre_jeu():
+    global jeu
+    try:
+        sauve = charger()
+    except ErreurJeu as erreur:
+        message(f"{erreur} Elle sera remplacée au prochain enregistrement.", True)
+        return
+    if sauve is None:
+        return
+    if not messagebox.askyesno("Reprendre le jeu ?",
+                               f"Un jeu sauvegardé a été trouvé : « {sauve.nom} » "
+                               f"({sauve.nombre_scores()} score(s)). Le reprendre ?"):
+        return
+    jeu = sauve
+    message(f"Jeu « {jeu.nom} » repris ({jeu.nombre_scores()} score(s)).")
+    if jeu.a_une_rotation():
+        afficher(lignes_par_equipe(jeu))
+    else:
+        afficher_equipes_et_postes()
 
 
 numero_creneau = 0  # le créneau affiché dans la partie 3 (juste pour l'affichage)
@@ -305,9 +345,11 @@ def valider_score(passage, entree):
         if passage.score is None:
             jeu.encoder_score(passage.equipe, passage.creneau, valeur, maintenant)
             message(f"Score de {passage.equipe.nom} enregistré.")
+            sauvegarder_jeu()
         elif passage.score != valeur:
             jeu.corriger_score(passage.equipe, passage.creneau, valeur)
             message(f"Score de {passage.equipe.nom} corrigé.")
+            sauvegarder_jeu()
         else:
             message(f"Score de {passage.equipe.nom} inchangé ({valeur}).")
     except ErreurJeu as erreur:
@@ -383,5 +425,6 @@ label_message.pack(pady=5)
 zone_texte = tk.Text(fenetre, width=90, height=15, font=("Courier", 10))
 zone_texte.pack(padx=10, pady=5)
 
+fenetre.after(0, reprendre_jeu)  # dès que la fenêtre est ouverte
 fenetre.after(INTERVALLE_SUIVI_MS, rafraichir_suivi)  # premier rafraîchissement du suivi
 fenetre.mainloop()

@@ -7,7 +7,7 @@ Projet de groupe du cours de Développement informatique II (EPHEC). La document
 ## Prérequis
 
 - Python 3 (testé avec Python 3.12).
-- Aucune bibliothèque à installer : le programme n'utilise que la bibliothèque standard (`datetime`, `enum`, `tkinter`, `unittest`).
+- Aucune bibliothèque à installer : le programme n'utilise que la bibliothèque standard (`datetime`, `enum`, `json`, `os`, `tkinter`, `unittest`).
 - Aucune connexion Internet.
 
 ## Installation
@@ -33,6 +33,8 @@ python gui.py
 
 Dans les deux interfaces, « Charger l'exemple » prépare le jeu « La malédiction du capitaine Barbe-Grise » (7 équipes, 6 postes, de 14h00 à 17h30). C'est le moyen le plus rapide de voir l'outil fonctionner.
 
+Le jeu est sauvegardé automatiquement après chaque changement (création, équipes, postes, rotation, scores) dans `sauvegarde.json`, à côté des fichiers du programme. Au démarrage suivant, les deux interfaces proposent de reprendre ce jeu : même après un arrêt brutal de l'ordinateur, rien de ce qui a été encodé n'est perdu. Ce fichier n'est pas le planning à imprimer : le planning est enregistré à part, dans un fichier texte (`planning.txt` par défaut).
+
 ## Tests
 
 Depuis le dossier du projet :
@@ -45,6 +47,7 @@ python -m unittest -v
 |---|---|
 | `test_preparation.py` | `GrandJeu.verifier_nom` et `tui.demander_heure` (préparation du jeu, F-01) |
 | `test_suivi.py` | `Passage.etat`, `GrandJeu.passage_actuel` et `GrandJeu.passage_suivant` (suivi en direct, F-03) |
+| `test_persistance.py` | `persistance.sauvegarder` et `persistance.charger` (sauvegarde du jeu, ENF-04) |
 | `test_classement.py` | `Classement.lignes` (classement, F-05) |
 
 ## Organisation du code
@@ -54,6 +57,7 @@ python -m unittest -v
 | `domaine.py` | Les données et les règles du jeu. Ni `print` ni `input` : les erreurs sont signalées par une `ErreurJeu`. |
 | `tui.py` | L'interface en terminal (menu, saisies, affichages). |
 | `gui.py` | L'interface graphique (Tkinter). |
+| `persistance.py` | La sauvegarde du jeu dans `sauvegarde.json` et sa relecture. Ni `print` ni `input`, comme le domaine. |
 
 ## Équipe
 
