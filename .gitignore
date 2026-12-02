@@ -1,3 +1,5 @@
 __pycache__/
 *.pyc
 planning.txt
+sauvegarde.json
+sauvegarde.json.tmp

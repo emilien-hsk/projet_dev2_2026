@@ -4,6 +4,7 @@
 from datetime import datetime
 
 from domaine import GrandJeu, ErreurJeu
+from persistance import charger, sauvegarder
 
 FIN_PAR_DEFAUT = datetime.strptime("17:30", "%H:%M")  # fin habituelle d'un grand jeu (EF-01.8)
 
@@ -50,6 +51,32 @@ def remplacement_accepte(jeu):
         return True
     return confirmer(f"Le jeu « {jeu.nom} » a {jeu.nombre_scores()} score(s) encodé(s). "
                      "Le remplacer les efface. Continuer ?")
+
+
+def sauvegarder_jeu(jeu):
+    # Après chaque changement : le jeu survit à un arrêt brutal de l'ordinateur (ENF-04)
+    try:
+        sauvegarder(jeu)
+    except OSError as erreur:
+        print(f"Attention : le jeu n'a pas pu être sauvegardé ({erreur.strerror}).")
+
+
+def reprendre_jeu():
+    # Au démarrage : on propose de reprendre le jeu sauvegardé, s'il y en a un
+    try:
+        jeu = charger()
+    except ErreurJeu as erreur:
+        print(f"Oups, {erreur} Elle sera remplacée au prochain enregistrement.")
+        return None
+    if jeu is None:
+        return None
+    if not confirmer(f"Un jeu sauvegardé a été trouvé : « {jeu.nom} » "
+                     f"({jeu.nombre_scores()} score(s)). Le reprendre ?"):
+        return None
+    print(f"Jeu « {jeu.nom} » repris.")
+    if not jeu.a_une_rotation():
+        lancer_rotation(jeu)  # jeu sauvegardé avant le calcul de sa rotation
+    return jeu
 
 
 def demander_noms(question, ajouter):
@@ -218,6 +245,7 @@ def encoder_un_score(jeu):
         else:
             jeu.corriger_score(passage.equipe, passage.creneau, valeur)
             print("Score corrigé.")
+        sauvegarder_jeu(jeu)
     except ErreurJeu as erreur:
         print(f"Oups, {erreur}")
 
@@ -242,7 +270,7 @@ def enregistrer(jeu):
 
 
 def main():
-    jeu = None
+    jeu = reprendre_jeu()
     while True:
         print("\n========== Grands jeux des Hérons ==========")
         print(" 1. Préparer un nouveau grand jeu")
@@ -264,9 +292,11 @@ def main():
         elif choix == "1":
             jeu = preparer_jeu()
             lancer_rotation(jeu)
+            sauvegarder_jeu(jeu)
         elif choix == "2":
             jeu = jeu_exemple()
             lancer_rotation(jeu)
+            sauvegarder_jeu(jeu)
         elif choix in ["3", "4", "5", "6", "7", "8"] and (jeu is None or not jeu.a_une_rotation()):
             print("Il faut d'abord préparer un jeu (1) ou charger l'exemple (2).")
         elif choix == "3":
