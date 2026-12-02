@@ -29,7 +29,8 @@ def jeu_vers_dict(jeu):
     PRE : jeu est un GrandJeu.
     POST : renvoie un dict qui ne contient que des str, int, None, listes et
            dicts : la version du format, le nom et les heures (« HH:MM ») du jeu,
-           les noms des équipes, les postes et la rotation (None si elle n'est
+           les noms des équipes, les postes (nom, ouvert ou fermé) et la
+           rotation (None si elle n'est
            pas calculée). Dans la rotation, le poste d'attente est noté None et
            chaque passage donne son équipe, son poste, l'heure de début de son
            créneau et son score (None s'il n'est pas encodé).
@@ -53,7 +54,7 @@ def jeu_vers_dict(jeu):
         "debut": f"{jeu.debut:%H:%M}",
         "fin": f"{jeu.fin:%H:%M}",
         "equipes": [equipe.nom for equipe in jeu.equipes],
-        "postes": [{"nom": poste.nom} for poste in jeu.postes],
+        "postes": [{"nom": poste.nom, "ouvert": poste.ouvert} for poste in jeu.postes],
         "rotation": rotation,
     }
 
@@ -63,7 +64,8 @@ def jeu_depuis_dict(donnees):
 
     PRE : donnees a la forme renvoyée par jeu_vers_dict.
     POST : renvoie un nouveau GrandJeu identique au jeu sauvegardé : mêmes
-           heures, équipes, postes, rotation et scores. Les positions et les
+           heures, équipes, postes (ouverts ou fermés ; ouvert si l'information
+           manque), rotation et scores. Les positions et les
            passages renvoient aux objets Equipe, Poste et Creneau de ce jeu
            (domaine.py les compare par identité). Les noms repassent par
            ajouter_equipe et ajouter_poste, les scores par Passage.encoder_score :
@@ -83,6 +85,8 @@ def jeu_depuis_dict(donnees):
         jeu.ajouter_equipe(nom)
     for poste in donnees["postes"]:
         jeu.ajouter_poste(poste["nom"])
+        if not poste.get("ouvert", True):  # poste fermé pendant le jeu (F-06)
+            jeu.postes[-1].fermer()
 
     rotation = donnees["rotation"]
     if rotation is None:
