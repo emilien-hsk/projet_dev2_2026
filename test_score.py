@@ -1,6 +1,5 @@
 # Tests de l'encodage et de la correction des scores (F-04) : Passage.encoder_score,
 # Passage.corriger_score et GrandJeu.passages_a_noter.
-# Chaque test reprend une ligne des tableaux de la page wiki « Spécifications ».
 
 import unittest
 from datetime import datetime
